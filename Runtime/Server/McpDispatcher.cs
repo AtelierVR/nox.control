@@ -63,9 +63,9 @@ namespace Nox.Control.Server
 						protocolVersion,
 						capabilities = new { tools = new { } },
 						serverInfo = new {
-							name = meta.GetName() + " - " + Application.productName,
-							version = meta.GetVersion().ToString(),
-							description = meta.GetDescription()
+							name = meta.Name + " - " + Application.productName,
+							version = meta.Version.ToString(),
+							description = meta.Description
 						}
 					});
 				}
@@ -93,7 +93,7 @@ namespace Nox.Control.Server
 
 					var output = await Main.Instance.ExecuteAsync(toolName, @params?["arguments"]);
 
-					// MCP result: content blocks (text, image, audio, resource…)
+					// MCP result: content blocks (text, image, audio, resource...)
 					// are passed through as-is, failure goes through `isError` — the JSON-RPC call
 					// itself still succeeds (spec: Trust & Safety / Error Handling).
 					// `structuredContent` mirrors the text block as directly usable JSON.

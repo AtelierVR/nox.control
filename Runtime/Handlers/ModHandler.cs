@@ -31,14 +31,14 @@ namespace Nox.Control.Runtime.Handlers  {
 		[Serializable]
 		public class ModMetadata {
 			public ModMetadata(IMod mod) {
-				var meta = mod.GetMetadata();
-				Id = meta.GetId();
-				Provides = meta.GetProvides();
-				Version = meta.GetVersion().ToString();
-				Loaded = mod.IsLoaded();
+				var meta = mod.Metadata;
+				Id = meta.Id;
+				Provides = meta.Provides;
+				Version = meta.Version.ToString();
+				Loaded = mod.IsLoaded;
 
 				// Entries: map section name → array of FullName strings
-				var entryPoints = meta.GetEntryPoints().All;
+				var entryPoints = meta.EntryPoints.All;
 				Entries = new Dictionary<string, string[]>();
 				foreach (var kv in entryPoints) 
 					Entries[kv.Key] = Array.ConvertAll(kv.Value, e => e.FullName);

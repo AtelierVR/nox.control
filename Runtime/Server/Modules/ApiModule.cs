@@ -76,6 +76,10 @@ namespace Nox.Control.Runtime.Server.Modules {
 					}
 
 					var operationName = path.Substring("call/".Length);
+
+					// Detail on the request log line (written by PassThroughModule).
+					ControlServer.AddRequestDetail(context, operationName);
+
 					var body          = await context.GetRequestBodyAsStringAsync();
 					JToken args       = null;
 					if (!string.IsNullOrEmpty(body)) {

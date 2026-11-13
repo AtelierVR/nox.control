@@ -44,7 +44,7 @@ namespace Nox.Control.Runtime.Handlers  {
 			).ToArray();
 			
 			foreach (var client in clients)
-				client.Send("event", context.EventName, context.Source.GetMetadata().GetId(), data.ToArray(), channels).Forget();
+				client.Send("event", context.EventName, context.Source.Metadata.Id, data.ToArray(), channels).Forget();
 		}
 	}
 }

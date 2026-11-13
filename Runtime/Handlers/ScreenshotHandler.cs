@@ -15,7 +15,7 @@ namespace Nox.Control.Runtime.Handlers {
 	/// <summary>
 	/// Captures an image from a camera. Defaults to the main camera
 	/// (<c>Camera.main</c>); <c>camera</c> accepts a component/GameObject entity ID or
-	/// a keyword (<c>main</c>, <c>current</c>, <c>editor</c>…).
+	/// a keyword (<c>main</c>, <c>current</c>, <c>editor</c>...).
 	/// <para>
 	/// The image is returned as an <b>MCP <c>image</c> content block</b> (the client
 	/// displays it directly), together with a text block describing the camera. When
@@ -29,8 +29,9 @@ namespace Nox.Control.Runtime.Handlers {
 		public string Description
 			=> "Capture a screenshot from a camera. Defaults to the main camera; 'camera' "
 			   + "accepts a component/GameObject entity ID or a keyword (main, current, "
-			   + "editor, scene, game). Returns the image as a viewable content block, "
-			   + "optionally written to disk.";
+			   + "editor, scene, game). Screen space overlay UI is included unless 'ui' is "
+			   + "false. Returns the image as a viewable content block, optionally written "
+			   + "to disk.";
 
 		public string[] RequiredPermissions => new[] { "screenshot:read" };
 
@@ -49,6 +50,11 @@ namespace Nox.Control.Runtime.Handlers {
 				"path",
 				"Optional file path to write the image to. Relative paths resolve against the "
 				+ "project folder in the Editor, or the persistent data folder in a build."
+			)
+			.Property<bool>(
+				"ui",
+				"Include the screen space overlay canvases in the capture (they are drawn straight "
+				+ "to the screen and never reach a camera). Defaults to true; ignored for the Scene view."
 			);
 
 		public async UniTask<IOutput> Execute(IInput args) {
@@ -69,9 +75,11 @@ namespace Nox.Control.Runtime.Handlers {
 
 			var (width, height) = ResolveSize(camera, args.Get<int?>("width"), args.Get<int?>("height"));
 
+			var includeUi = (args.Get<bool?>("ui") ?? true) && camera.cameraType != CameraType.SceneView;
+
 			byte[] data;
 			try {
-				using var capture = Render(camera, width, height);
+				using var capture = Render(camera, width, height, includeUi);
 				data = format == "jpg"
 					? capture.Texture.EncodeToJPG(quality)
 					: capture.Texture.EncodeToPNG();
@@ -84,26 +92,28 @@ namespace Nox.Control.Runtime.Handlers {
 			if (saveError != null)
 				return OperatorOutput.Error(saveError);
 
-			var mimeType = format == "jpg" ? "image/jpeg" : "image/png";
+			var mimeType = format == "jpg"
+				? "image/jpeg"
+				: "image/png";
 
 			var metadata = new {
 				camera = new {
-					id   = camera.GetId(),
+					id = camera.GetId(),
 					name = camera.name,
-					tag  = camera.tag,
+					tag = camera.tag,
 					path = GetPath(camera.gameObject)
 				},
 				selector = string.IsNullOrWhiteSpace(selector) ? "main" : selector.Trim(),
 				width,
 				height,
 				format,
-				bytes      = data.Length,
+				ui = includeUi,
+				bytes = data.Length,
 				saved_path = savedPath
 			};
 
 			var output = OperatorOutput.Image(data, mimeType, metadata);
 
-			// The file was written to disk: reference it without duplicating the bytes.
 			if (savedPath != null)
 				output.With(OutputContent.FromLink(
 					new Uri(savedPath).AbsoluteUri,
@@ -122,7 +132,7 @@ namespace Nox.Control.Runtime.Handlers {
 		/// </summary>
 		private static bool TryResolveCamera(string selector, out Camera camera, out string error) {
 			camera = null;
-			error  = null;
+			error = null;
 
 			var wanted = string.IsNullOrWhiteSpace(selector) ? "main" : selector.Trim();
 
@@ -136,7 +146,9 @@ namespace Nox.Control.Runtime.Handlers {
 					return error == null;
 
 				case "current":
-					camera = Camera.current ?? FirstWatched() ?? MainCamera();
+					camera = Camera.current
+						?? FirstWatched()
+						?? MainCamera();
 					if (camera == null)
 						error = "No current camera found.";
 					return error == null;
@@ -145,15 +157,15 @@ namespace Nox.Control.Runtime.Handlers {
 				case "scene":
 				case "scene_view":
 				case "sceneview":
-					#if UNITY_EDITOR
+#if UNITY_EDITOR
 					camera = SceneView.lastActiveSceneView ? SceneView.lastActiveSceneView.camera : null;
 					if (camera == null)
 						error = "No active Scene view to capture.";
 					return error == null;
-					#else
+#else
 					error = "The 'editor' selector is only available in the Unity Editor.";
 					return false;
-					#endif
+#endif
 			}
 
 			// Numeric ID (component or GameObject) or a GameObject / component name.
@@ -171,12 +183,12 @@ namespace Nox.Control.Runtime.Handlers {
 			var byName = new List<Camera>();
 			foreach (var candidate in AllCameras())
 				if (string.Equals(candidate.name, wanted, StringComparison.OrdinalIgnoreCase)
-				    || string.Equals(candidate.gameObject.name, wanted, StringComparison.OrdinalIgnoreCase))
+					|| string.Equals(candidate.gameObject.name, wanted, StringComparison.OrdinalIgnoreCase))
 					byName.Add(candidate);
 
 			if (byName.Count == 0) {
 				error = $"No camera matching '{wanted}'. Use a keyword (main, current, editor, game) "
-				        + "or a Camera/GameObject entity ID.";
+						+ "or a Camera/GameObject entity ID.";
 				return false;
 			}
 
@@ -199,24 +211,32 @@ namespace Nox.Control.Runtime.Handlers {
 		/// Every camera in the loaded scenes (including inactive ones), plus those in
 		/// <c>DontDestroyOnLoad</c> in play mode (outside <c>SceneManager</c>).
 		/// </summary>
-		private static List<Camera> AllCameras() {
-			var cameras = new List<Camera>(ComponentExtension.GetComponentsInChildren<Camera>(true));
+		private static List<Camera> AllCameras()
+			=> AllLoaded<Camera>("cameras");
+
+		/// <summary>Same enumeration, for the canvases the capture has to composite.</summary>
+		private static List<Canvas> AllCanvases()
+			=> AllLoaded<Canvas>("canvases");
+
+		private static List<T> AllLoaded<T>(string label)
+			where T : Component {
+			var found = new List<T>(ComponentExtension.GetComponentsInChildren<T>(true));
 
 			if (!Application.isPlaying)
-				return cameras;
+				return found;
 
 			try {
 				foreach (var root in SceneExtensions.DontDestroyOnLoad.GetRootGameObjects()) {
-					var found = root.GetComponentsInChildren<Camera>(true);
-					foreach (var candidate in found)
-						if (!cameras.Contains(candidate))
-							cameras.Add(candidate);
+					var inRoot = root.GetComponentsInChildren<T>(true);
+					foreach (var candidate in inRoot)
+						if (!found.Contains(candidate))
+							found.Add(candidate);
 				}
 			} catch (Exception ex) {
-				Logger.LogWarning($"Could not enumerate DontDestroyOnLoad cameras: {ex.Message}");
+				Logger.LogWarning($"Could not enumerate DontDestroyOnLoad {label}: {ex.Message}");
 			}
 
-			return cameras;
+			return found;
 		}
 
 		private static bool TryParseId(string value, out int id)
@@ -227,7 +247,7 @@ namespace Nox.Control.Runtime.Handlers {
 		#region Rendu / encodage
 
 		private static (int width, int height) ResolveSize(Camera camera, int? width, int? height) {
-			var w = width  is > 0 ? width.Value  : camera.pixelWidth  > 0 ? camera.pixelWidth  : Screen.width;
+			var w = width is > 0 ? width.Value : camera.pixelWidth > 0 ? camera.pixelWidth : Screen.width;
 			var h = height is > 0 ? height.Value : camera.pixelHeight > 0 ? camera.pixelHeight : Screen.height;
 
 			return (w > 0 ? w : 1920, h > 0 ? h : 1080);
@@ -257,38 +277,106 @@ namespace Nox.Control.Runtime.Handlers {
 		/// avoided: called from a websocket/MCP handler, outside a GUI context, it throws a
 		/// NullReferenceException.
 		/// </para>
+		/// <para>
+		/// <paramref name="includeUi"/> composites the screen space overlay canvases: they are drawn
+		/// straight to the screen and never go through a camera, so a camera render into a
+		/// RenderTexture would miss them.
+		/// </para>
 		/// </summary>
-		private static CaptureTarget Render(Camera camera, int width, int height) {
+		private static CaptureTarget Render(Camera camera, int width, int height, bool includeUi) {
 			var previousActive = RenderTexture.active;
 			var previousTarget = camera.targetTexture;
-			var renderTexture  = RenderTexture.GetTemporary(
-				width, height, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB
+			var renderTexture = RenderTexture.GetTemporary(
+				width,
+				height,
+				24,
+				RenderTextureFormat.ARGB32,
+				RenderTextureReadWrite.sRGB
 			);
 
 			try {
 				camera.targetTexture = renderTexture;
 
-				camera.Render();
-				RenderTexture.active = renderTexture;
+				var overlays = includeUi ? ShowOverlayUi(camera) : null;
+				try {
+					camera.Render();
+					RenderTexture.active = renderTexture;
 
-				var texture = new Texture2D(width, height, TextureFormat.RGBA32, false);
-				texture.ReadPixels(new Rect(0, 0, width, height), 0, 0);
-				texture.Apply();
+					var texture = new Texture2D(width, height, TextureFormat.RGBA32, false);
+					texture.ReadPixels(new Rect(0, 0, width, height), 0, 0);
+					texture.Apply();
 
-				return new CaptureTarget(texture, renderTexture, camera, previousTarget, previousActive);
+					return new CaptureTarget(texture, renderTexture, camera, previousTarget, previousActive);
+				} finally {
+					RestoreOverlayUi(overlays);
+				}
 			} catch {
 				camera.targetTexture = previousTarget;
-				RenderTexture.active  = previousActive;
+				RenderTexture.active = previousActive;
 				RenderTexture.ReleaseTemporary(renderTexture);
 				throw;
 			}
 		}
 
+		/// <summary>
+		/// Moves the screen space overlay canvases to <see cref="RenderMode.ScreenSpaceCamera"/>, right
+		/// in front of <paramref name="camera"/>, so that the capture includes the UI. Returns what is
+		/// needed to put them back; the switch lasts for the single render, never a whole frame.
+		/// </summary>
+		private static List<OverlayCanvas> ShowOverlayUi(Camera camera) {
+			List<OverlayCanvas> overlays = null;
+			var planeDistance = camera.nearClipPlane + 0.01f;
+
+			foreach (var canvas in AllCanvases()) {
+				if (!canvas || !canvas.isActiveAndEnabled || !canvas.isRootCanvas
+					|| canvas.renderMode != RenderMode.ScreenSpaceOverlay)
+					continue;
+
+				(overlays ??= new List<OverlayCanvas>()).Add(new OverlayCanvas(canvas));
+
+				canvas.renderMode = RenderMode.ScreenSpaceCamera;
+				canvas.worldCamera = camera;
+				canvas.planeDistance = planeDistance;
+			}
+
+			return overlays;
+		}
+
+		private static void RestoreOverlayUi(List<OverlayCanvas> overlays) {
+			if (overlays == null)
+				return;
+
+			foreach (var overlay in overlays)
+				overlay.Restore();
+		}
+
+		/// <summary>Render mode of a canvas, as it was before a capture.</summary>
+		private readonly struct OverlayCanvas {
+			private readonly Canvas _canvas;
+			private readonly Camera _worldCamera;
+			private readonly float _planeDistance;
+
+			internal OverlayCanvas(Canvas canvas) {
+				_canvas = canvas;
+				_worldCamera = canvas.worldCamera;
+				_planeDistance = canvas.planeDistance;
+			}
+
+			public void Restore() {
+				if (!_canvas)
+					return;
+
+				_canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+				_canvas.worldCamera = _worldCamera;
+				_canvas.planeDistance = _planeDistance;
+			}
+		}
+
 		/// <summary>Restores the camera's render state once the capture is done.</summary>
 		private readonly struct CaptureTarget : IDisposable {
-			public readonly Texture2D     Texture;
+			public readonly Texture2D Texture;
 			private readonly RenderTexture _renderTexture;
-			private readonly Camera        _camera;
+			private readonly Camera _camera;
 			private readonly RenderTexture _previousTarget;
 			private readonly RenderTexture _previousActive;
 
@@ -299,16 +387,16 @@ namespace Nox.Control.Runtime.Handlers {
 				RenderTexture previousTarget,
 				RenderTexture previousActive
 			) {
-				Texture         = texture;
-				_renderTexture  = renderTexture;
-				_camera         = camera;
+				Texture = texture;
+				_renderTexture = renderTexture;
+				_camera = camera;
 				_previousTarget = previousTarget;
 				_previousActive = previousActive;
 			}
 
 			public void Dispose() {
-				_camera.targetTexture  = _previousTarget;
-				RenderTexture.active   = _previousActive;
+				_camera.targetTexture = _previousTarget;
+				RenderTexture.active = _previousActive;
 				RenderTexture.ReleaseTemporary(_renderTexture);
 			}
 		}
@@ -348,9 +436,6 @@ namespace Nox.Control.Runtime.Handlers {
 			for (var current = gameObject.transform; current != null; current = current.parent)
 				parts.Add(current.name);
 
-			// The Scene view camera (or a prefab's) belongs to no valid scene:
-			// querying SceneExtensions.DontDestroyOnLoad there would create a GameObject, which
-			// Unity refuses outside play mode. Use a neutral label instead.
 			var scene = gameObject.scene;
 			parts.Add(scene.IsValid() && !string.IsNullOrEmpty(scene.name) ? scene.name : "(no scene)");
 			parts.Reverse();

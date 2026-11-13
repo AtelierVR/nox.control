@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Net;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using Cysharp.Threading.Tasks;
 using EmbedIO;
@@ -145,6 +146,10 @@ namespace Nox.Control.Runtime.Server {
 					Logger.LogError(new Exception("Error stopping server", ex), tag: nameof(ControlServer));
 				}
 
+				// No request can answer anymore: drop the counter so a reload guard never stays
+				// blocked on a request whose response can no longer be delivered.
+				Interlocked.Exchange(ref _inFlightRequests, 0);
+
 				Logger.Log($"Server stopped on {_address}:{_port}", tag: nameof(ControlServer));
 			} catch (Exception ex) {
 				Logger.LogError(new Exception("Error stopping server", ex), tag: nameof(ControlServer));
@@ -171,7 +176,69 @@ namespace Nox.Control.Runtime.Server {
 		public IClient[] GetAuthorizedClients(string permission)
 			=> _events.GetAuthorizedClients(permission);
 
+		// ── In-flight requests ────────────────────────────────────────
+
+		private static int _inFlightRequests;
+		private static long _lastActivityTicks = DateTime.UtcNow.Ticks;
+
+		/// <summary>
+		/// Number of plain HTTP requests being handled right now. WebSocket connections are not counted:
+		/// they live as long as the client.
+		/// <para>
+		/// Polled by the editor-side reload guard (<c>Nox.Control.Editor.ReloadGuard</c>) to defer a
+		/// domain reload while a response is still being produced: the teardown would drop the socket
+		/// and the client would report the call as cancelled.
+		/// </para>
+		/// </summary>
+		public static int InFlightRequests
+			=> Volatile.Read(ref _inFlightRequests);
+
+		/// <summary>Registers a request as being handled (see <see cref="InFlightRequests"/>).</summary>
+		internal static void EnterRequest() {
+			TouchActivity();
+			Interlocked.Increment(ref _inFlightRequests);
+		}
+
+		/// <summary>Marks a request as finished (paired with <see cref="EnterRequest"/>).</summary>
+		internal static void ExitRequest() {
+			TouchActivity();
+
+			if (Interlocked.Decrement(ref _inFlightRequests) < 0)
+				Interlocked.Exchange(ref _inFlightRequests, 0);
+		}
+
+		/// <summary>
+		/// UTC time of the last request seen (start or end).
+		/// <para>
+		/// Anything that takes the server away — a Play Mode transition, a domain reload — can wait for
+		/// this to look old, so the client is not cut in the middle of a turn.
+		/// </para>
+		/// </summary>
+		public static DateTime LastActivityUtc
+			=> new(Volatile.Read(ref _lastActivityTicks), DateTimeKind.Utc);
+
+		private static void TouchActivity()
+			=> Volatile.Write(ref _lastActivityTicks, DateTime.UtcNow.Ticks);
+
 		// ── Helpers shared by the HTTP modules ─────────────────────────
+
+		/// <summary>Key under which the request's <see cref="RequestLog"/> is stored in <c>context.Items</c>.</summary>
+		internal static readonly object RequestLogKey = new();
+
+		/// <summary>
+		/// Adds a detail to the log line of the current request (example: the MCP tool called).
+		/// <para>
+		/// Called by the module that handles the request: <see cref="Modules.PassThroughModule"/> writes
+		/// the line when the context closes, so the details registered here are part of it.
+		/// Ignored when the request has no log entry (WebSocket, or module run outside the server).
+		/// </para>
+		/// </summary>
+		internal static void AddRequestDetail(IHttpContext context, string detail) {
+			if (context == null || string.IsNullOrEmpty(detail)) return;
+
+			if (context.Items.TryGetValue(RequestLogKey, out var value) && value is RequestLog requestLog)
+				requestLog.Add(detail);
+		}
 
 		/// <summary>
 		/// Requested path, relative to the module route. EmbedIO may provide the full

@@ -259,7 +259,7 @@ namespace Nox.Control.Runtime.Handlers {
 	/// <summary>
 	/// Invokes a <c>[MenuItem]</c> by its path. The method is called through reflection
 	/// (reliable even for menus absent from the main menu bar, e.g.
-	/// <c>CONTEXT/…</c>), with a fallback to <see cref="EditorApplication.ExecuteMenuItem"/>
+	/// <c>CONTEXT/...</c>), with a fallback to <see cref="EditorApplication.ExecuteMenuItem"/>
 	/// for Unity's built-in menus (e.g. <c>File/Save</c>).
 	/// </summary>
 	public class MenuTrigger : IOperator {

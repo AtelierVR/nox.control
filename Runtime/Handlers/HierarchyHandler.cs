@@ -190,7 +190,7 @@ namespace Nox.Control.Runtime.Handlers  {
                     parts.Add($"{childs[i].GetId()} ({childs[i].name})");
 
                 if (childs.Count > max)
-                    parts.Add($"… +{childs.Count - max} more");
+                    parts.Add($"... +{childs.Count - max} more");
 
                 return string.Join(", ", parts);
             }
@@ -303,7 +303,7 @@ namespace Nox.Control.Runtime.Handlers  {
                             return ParseText(text.Trim());
                     }
 
-                    // Array (JArray, object[], int[], …) → each item is either named or identified.
+                    // Array (JArray, object[], int[], ...) → each item is either named or identified.
                     if (raw is IEnumerable list and not string) {
                         var items = new List<PathSegment>();
                         foreach (var item in list) {

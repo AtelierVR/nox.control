@@ -390,22 +390,22 @@ namespace Nox.Control.Editor.Scripting {
 			}
 
 			if (FindParseText(csharp) == null) {
-				error = "CSharpSyntaxTree.ParseText(string, …) is missing";
+				error = "CSharpSyntaxTree.ParseText(string, ...) is missing";
 				return false;
 			}
 
 			if (FindCreate(analysis, csharp) == null) {
-				error = "CSharpCompilation.Create(string, …) is missing";
+				error = "CSharpCompilation.Create(string, ...) is missing";
 				return false;
 			}
 
 			if (FindCreateFromFile(analysis) == null) {
-				error = "MetadataReference.CreateFromFile(string, …) is missing";
+				error = "MetadataReference.CreateFromFile(string, ...) is missing";
 				return false;
 			}
 
 			if (FindEmit(compilation) == null) {
-				error = "CSharpCompilation.Emit(Stream, …) is missing";
+				error = "CSharpCompilation.Emit(Stream, ...) is missing";
 				return false;
 			}
 
@@ -414,7 +414,7 @@ namespace Nox.Control.Editor.Scripting {
 		}
 
 		/// <summary>
-		/// Roslyn's own dependencies (System.Collections.Immutable, System.Reflection.Metadata, …) sit
+		/// Roslyn's own dependencies (System.Collections.Immutable, System.Reflection.Metadata, ...) sit
 		/// next to it: resolve them from there when the editor's probing paths do not find them.
 		/// </summary>
 		private static void RegisterResolver() {
@@ -439,10 +439,10 @@ namespace Nox.Control.Editor.Scripting {
 			var metadataReferenceType = MetadataReferenceType;
 			var compilationType       = CompilationType;
 
-			var parseText      = FindParseText(_csharp) ?? throw new InvalidOperationException("CSharpSyntaxTree.ParseText(string, …) not found");
-			var create         = FindCreate(_analysis, _csharp) ?? throw new InvalidOperationException("CSharpCompilation.Create(string, …) not found");
-			var createFromFile = FindCreateFromFile(_analysis) ?? throw new InvalidOperationException("MetadataReference.CreateFromFile(string, …) not found");
-			var emit           = FindEmit(compilationType) ?? throw new InvalidOperationException("CSharpCompilation.Emit(Stream, …) not found");
+			var parseText      = FindParseText(_csharp) ?? throw new InvalidOperationException("CSharpSyntaxTree.ParseText(string, ...) not found");
+			var create         = FindCreate(_analysis, _csharp) ?? throw new InvalidOperationException("CSharpCompilation.Create(string, ...) not found");
+			var createFromFile = FindCreateFromFile(_analysis) ?? throw new InvalidOperationException("MetadataReference.CreateFromFile(string, ...) not found");
+			var emit           = FindEmit(compilationType) ?? throw new InvalidOperationException("CSharpCompilation.Emit(Stream, ...) not found");
 			var tree = InvokeOptional(parseText, null, source, CreateParseOptions());
 
 			var trees = CreateTypedList(syntaxTreeBase);

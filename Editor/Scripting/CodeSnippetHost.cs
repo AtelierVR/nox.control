@@ -15,7 +15,7 @@ namespace Nox.Control.Editor.Scripting {
 	/// <para>
 	/// Expected usage, from the snippet:
 	/// <code>
-	/// CodeSnippetHost.Log("working…");
+	/// CodeSnippetHost.Log("working...");
 	/// CodeSnippetHost.Emit("a text block");
 	/// CodeSnippetHost.Emit(pngBytes, "image/png");
 	/// CodeSnippetHost.EmitFile(@"Q:\shot.png");              // embedded
