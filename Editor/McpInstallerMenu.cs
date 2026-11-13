@@ -15,14 +15,14 @@ namespace Nox.Control.Editor {
 	public static class McpInstallerMenu {
 		private const string Root = "Nox/Control/";
 
-		private const int PanelPriority     = 1000;
-		private const int InstallPriority   = 1001;
+		private const int PanelPriority = 1000;
+		private const int InstallPriority = 1001;
 		private const int UninstallPriority = 1002;
 
-		[MenuItem(Root + "MCP Installer…", false, PanelPriority)]
+		[MenuItem(Root + "MCP Installer...", false, PanelPriority)]
 		private static void OpenPanel() {
 			var panels = McpInstallerPanel.Api?.ModAPI?.GetMod("editor.panel")?.GetInstance<IPanelAPI>();
-			var panel  = McpInstallerPanel.Current;
+			var panel = McpInstallerPanel.Current;
 
 			if (panels == null || panel == null) {
 				Logger.LogWarning("The Nox panel framework (nox.editor.panel) is not available.", tag: nameof(McpInstallerMenu));

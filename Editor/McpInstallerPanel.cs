@@ -14,7 +14,7 @@ using Logger = Nox.CCK.Utils.Logger;
 namespace Nox.Control.Editor {
 	/// <summary>
 	/// "MCP Installer" panel: writes the <c>nox</c> MCP server entry into the configuration file of
-	/// every supported client (VS Code, Claude Desktop/Code, Gemini CLI, Cursor, Windsurf, Cline…).
+	/// every supported client (VS Code, Claude Desktop/Code, Gemini CLI, Cursor, Windsurf, Cline...).
 	///
 	/// <para>
 	/// The layout lives in <c>panels/mcp-installer.uxml</c> (one row per client comes from
@@ -272,7 +272,7 @@ namespace Nox.Control.Editor {
 			// The server uses the effective values (override included): warn that the config file is
 			// not what decides while the launch flag is present.
 			var overridden = ControlConfigs.IsEndpointOverridden
-				? $"Overridden for this run by --{ControlConfigs.EndpointArg} (host {ControlConfigs.ListenHost}, port {ControlConfigs.Port})."
+				? $"Overridden for this run by --{ControlConfigs.ENDPOINT_ARG} (host {ControlConfigs.ListenHost}, port {ControlConfigs.Port})."
 				: null;
 			if (_portField != null) _portField.tooltip = overridden;
 			if (_hostField != null) _hostField.tooltip = overridden;
@@ -328,7 +328,7 @@ namespace Nox.Control.Editor {
 
 				// A launch flag wins over the config file: say so, otherwise the fields below look stale.
 				if (ControlConfigs.IsEndpointOverridden)
-					_configState.text += $" Overridden by --{ControlConfigs.EndpointArg}"
+					_configState.text += $" Overridden by --{ControlConfigs.ENDPOINT_ARG}"
 						+ $" (host {ControlConfigs.ListenHost}, port {ControlConfigs.Port}).";
 			}
 		}

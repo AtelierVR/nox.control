@@ -7,25 +7,25 @@ namespace Nox.Control.Runtime.Mcp {
 	/// How a client expects the MCP server to be described in its own configuration file.
 	/// </summary>
 	public enum McpClientFormat {
-		/// <summary>VS Code / Copilot Chat: <c>{"servers": {"nox": {"type": "http", "url": …, "headers": …}}}</c>.</summary>
+		/// <summary>VS Code / Copilot Chat: <c>{"servers": {"nox": {"type": "http", "url": ..., "headers": ...}}}</c>.</summary>
 		ServersHttp,
 
 		/// <summary>Claude Desktop: stdio bridge through <c>npx mcp-remote</c> (no native HTTP transport).</summary>
 		McpServersStdioBridge,
 
-		/// <summary>Claude Code: <c>{"mcpServers": {"nox": {"type": "http", "url": …, "headers": …}}}</c>.</summary>
+		/// <summary>Claude Code: <c>{"mcpServers": {"nox": {"type": "http", "url": ..., "headers": ...}}}</c>.</summary>
 		McpServersHttp,
 
-		/// <summary>Gemini CLI: <c>{"mcpServers": {"nox": {"httpUrl": …, "headers": …}}}</c>.</summary>
+		/// <summary>Gemini CLI: <c>{"mcpServers": {"nox": {"httpUrl": ..., "headers": ...}}}</c>.</summary>
 		McpServersHttpUrl,
 
-		/// <summary>Cursor: <c>{"mcpServers": {"nox": {"url": …, "headers": …}}}</c>.</summary>
+		/// <summary>Cursor: <c>{"mcpServers": {"nox": {"url": ..., "headers": ...}}}</c>.</summary>
 		McpServersUrl,
 
-		/// <summary>Windsurf: <c>{"mcpServers": {"nox": {"serverUrl": …, "headers": …}}}</c>.</summary>
+		/// <summary>Windsurf: <c>{"mcpServers": {"nox": {"serverUrl": ..., "headers": ...}}}</c>.</summary>
 		McpServersServerUrl,
 
-		/// <summary>Cline (VS Code extension): <c>{"mcpServers": {"nox": {"type": "streamableHttp", "url": …, "headers": …}}}</c>.</summary>
+		/// <summary>Cline (VS Code extension): <c>{"mcpServers": {"nox": {"type": "streamableHttp", "url": ..., "headers": ...}}}</c>.</summary>
 		McpServersStreamableHttp
 	}
 

@@ -14,10 +14,10 @@ namespace Nox.Control.Runtime.Mcp {
 		/// <summary>The entry matches the endpoint and the token of the running server.</summary>
 		UpToDate,
 
-		/// <summary>The entry exists but points somewhere else (old port, old token…).</summary>
+		/// <summary>The entry exists but points somewhere else (old port, old token...).</summary>
 		Outdated,
 
-		/// <summary>The file exists but could not be read (invalid JSON, permissions…).</summary>
+		/// <summary>The file exists but could not be read (invalid JSON, permissions...).</summary>
 		Unreadable
 	}
 
@@ -46,7 +46,7 @@ namespace Nox.Control.Runtime.Mcp {
 
 	/// <summary>
 	/// Writes the <c>nox</c> MCP server entry into the configuration files of the installed MCP
-	/// clients (VS Code, Claude Desktop/Code, Gemini CLI, Cursor, Windsurf, Cline…).
+	/// clients (VS Code, Claude Desktop/Code, Gemini CLI, Cursor, Windsurf, Cline...).
 	/// <para>
 	/// The existing file is parsed and merged, never replaced: other servers and unknown keys are
 	/// preserved, and a <c>*.nox.bak</c> copy is kept the first time a file is rewritten.

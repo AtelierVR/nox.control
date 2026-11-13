@@ -21,15 +21,15 @@ namespace Nox.Control.Runtime {
 	/// </summary>
 	public static class ControlConfigs {
 		/// <summary>Prefix shared by every key of the control server.</summary>
-		public const string Prefix = "settings.control.";
+		public const string PREFIX = "settings.control.";
 
 		#region Port
 
 		/// <summary>Config key of the listening port.</summary>
-		public const string PortKey = Prefix + "port";
+		public const string PORT_KEY = PREFIX + "port";
 
 		/// <summary>Port used when nothing is configured.</summary>
-		public const int DefaultPort = 50000;
+		public const int DEFAULT_PORT = 50000;
 
 		/// <summary>
 		/// Port the server tries to bind. Out of range values are clamped: the server falls back to
@@ -38,30 +38,30 @@ namespace Nox.Control.Runtime {
 		/// </summary>
 		public static int Port {
 			get => OverridePort ?? ConfiguredPort;
-			set => Set(PortKey, Math.Min(65535, Math.Max(1, value)));
+			set => Set(PORT_KEY, Math.Min(65535, Math.Max(1, value)));
 		}
 
 		/// <summary>Port stored in the config file, ignoring any <c>--control-endpoint</c> override.</summary>
 		public static int ConfiguredPort
-			=> Math.Min(65535, Math.Max(1, Config.Load().Get(PortKey, DefaultPort)));
+			=> Math.Min(65535, Math.Max(1, Config.Load().Get(PORT_KEY, DEFAULT_PORT)));
 
 		#endregion
 
 		#region MCP transport
 
 		/// <summary>Config key enabling the MCP transport (<c>POST /mcp</c>).</summary>
-		public const string McpEnabledKey = Prefix + "mcp";
+		public const string MCP_ENABLED_KEY = PREFIX + "mcp";
 
 		/// <summary>The transport is off by default: the server only exposes REST and WebSocket.</summary>
-		public const bool DefaultMcpEnabled = false;
+		public const bool DEFAULT_MCP_ENABLED = false;
 
 		/// <summary>
 		/// Whether the <c>/mcp</c> module is mounted. It is read when the server starts, so a change
 		/// only applies after <c>Main.RestartIfRunning()</c>.
 		/// </summary>
 		public static bool McpEnabled {
-			get => Config.Load().Get(McpEnabledKey, DefaultMcpEnabled);
-			set => Set(McpEnabledKey, value);
+			get => Config.Load().Get(MCP_ENABLED_KEY, DEFAULT_MCP_ENABLED);
+			set => Set(MCP_ENABLED_KEY, value);
 		}
 
 		#endregion
@@ -69,10 +69,10 @@ namespace Nox.Control.Runtime {
 		#region Listen host
 
 		/// <summary>Config key of the host used in the listen URL.</summary>
-		public const string ListenHostKey = Prefix + "listen_host";
+		public const string LISTEN_HOST_KEY = PREFIX + "listen_host";
 
 		/// <summary>Host used when nothing is configured (local machine only).</summary>
-		public const string DefaultListenHost = "localhost";
+		public const string DEFAULT_LISTEN_HOST = "localhost";
 
 		/// <summary>
 		/// Host of the listen URL: <c>localhost</c>, <c>*</c> to accept the network, an IP or a
@@ -81,12 +81,12 @@ namespace Nox.Control.Runtime {
 		/// </summary>
 		public static string ListenHost {
 			get => OverrideHost ?? ConfiguredListenHost;
-			set => Set(ListenHostKey, SanitizeHost(value));
+			set => Set(LISTEN_HOST_KEY, SanitizeHost(value));
 		}
 
 		/// <summary>Host stored in the config file, ignoring any <c>--control-endpoint</c> override.</summary>
 		public static string ConfiguredListenHost
-			=> Config.Load().Get(ListenHostKey, DefaultListenHost);
+			=> Config.Load().Get(LISTEN_HOST_KEY, DEFAULT_LISTEN_HOST);
 
 		/// <summary>
 		/// Keeps only the characters a URL host accepts: a stray value would prevent the server from
@@ -94,13 +94,13 @@ namespace Nox.Control.Runtime {
 		/// </summary>
 		private static string SanitizeHost(string value) {
 			if (string.IsNullOrWhiteSpace(value))
-				return DefaultListenHost;
+				return DEFAULT_LISTEN_HOST;
 
 			var clean = new string(value.Trim()
 				.Where(c => char.IsLetterOrDigit(c) || c is '.' or '-' or '_' or '*' or '[' or ']' or ':')
 				.ToArray());
 
-			return string.IsNullOrEmpty(clean) ? DefaultListenHost : clean;
+			return string.IsNullOrEmpty(clean) ? DEFAULT_LISTEN_HOST : clean;
 		}
 
 		#endregion
@@ -108,7 +108,7 @@ namespace Nox.Control.Runtime {
 		#region Bind address
 
 		/// <summary>Config key of the address passed to the server (informational / mDNS).</summary>
-		public const string AddressKey = Prefix + "address";
+		public const string ADDRESS_KEY = PREFIX + "address";
 
 		/// <summary>Address used when nothing is configured (all interfaces).</summary>
 		public static string DefaultAddress
@@ -116,8 +116,8 @@ namespace Nox.Control.Runtime {
 
 		/// <summary>Raw address value, as text.</summary>
 		public static string Address {
-			get => Config.Load().Get(AddressKey, DefaultAddress);
-			set => Set(AddressKey, string.IsNullOrWhiteSpace(value) ? DefaultAddress : value.Trim());
+			get => Config.Load().Get(ADDRESS_KEY, DefaultAddress);
+			set => Set(ADDRESS_KEY, string.IsNullOrWhiteSpace(value) ? DefaultAddress : value.Trim());
 		}
 
 		/// <summary>
@@ -136,7 +136,7 @@ namespace Nox.Control.Runtime {
 		#region Token
 
 		/// <summary>Config key of the API token (see <c>McpDispatcher.GetOrCreateToken</c>).</summary>
-		public const string TokenKey = Prefix + "_token";
+		public const string TokenKey = PREFIX + "_token";
 
 		/// <summary>Stored token, or an empty string when none was generated yet.</summary>
 		public static string Token
@@ -161,11 +161,11 @@ namespace Nox.Control.Runtime {
 		/// <c>--control-endpoint=:50000</c> work.
 		/// </para>
 		/// </summary>
-		public const string EndpointArg = "control-endpoint";
+		public const string ENDPOINT_ARG = "control-endpoint";
 
-		private static bool   _overrideParsed;
+		private static bool _overrideParsed;
 		private static string _overrideHost;
-		private static int?   _overridePort;
+		private static int? _overridePort;
 
 		/// <summary>Host forced by <c>--control-endpoint</c>, or <c>null</c> when the config applies.</summary>
 		public static string OverrideHost {
@@ -203,9 +203,9 @@ namespace Nox.Control.Runtime {
 
 			string raw;
 			try {
-				raw = ArgsParser.Parse().Get(EndpointArg);
+				raw = ArgsParser.Parse().Get(ENDPOINT_ARG);
 			} catch (Exception ex) {
-				Logger.LogWarning($"[control] Could not read --{EndpointArg}: {ex.Message}");
+				Logger.LogWarning($"[control] Could not read --{ENDPOINT_ARG}: {ex.Message}");
 				return;
 			}
 
@@ -219,12 +219,12 @@ namespace Nox.Control.Runtime {
 			string hostPart = null;
 			string portPart = null;
 
-			var lastColon   = value.LastIndexOf(':');
+			var lastColon = value.LastIndexOf(':');
 			var bracketsEnd = value.LastIndexOf(']');
 
 			if (value.StartsWith("[")) {
 				if (bracketsEnd < 0) {
-					Logger.LogWarning($"[control] Invalid --{EndpointArg} \"{raw}\" (unclosed IPv6 bracket); ignored.");
+					Logger.LogWarning($"[control] Invalid --{ENDPOINT_ARG} \"{raw}\" (unclosed IPv6 bracket); ignored.");
 					return;
 				}
 				hostPart = value[..(bracketsEnd + 1)];
@@ -246,7 +246,7 @@ namespace Nox.Control.Runtime {
 				if (int.TryParse(portPart.Trim(), out var port))
 					_overridePort = Math.Min(65535, Math.Max(1, port));
 				else {
-					Logger.LogWarning($"[control] Invalid port \"{portPart.Trim()}\" in --{EndpointArg}; ignored.");
+					Logger.LogWarning($"[control] Invalid port \"{portPart.Trim()}\" in --{ENDPOINT_ARG}; ignored.");
 					return;
 				}
 			}
@@ -255,15 +255,67 @@ namespace Nox.Control.Runtime {
 				_overrideHost = SanitizeHost(hostPart);
 
 			if (!_overridePort.HasValue && _overrideHost == null) {
-				Logger.LogWarning($"[control] --{EndpointArg} \"{raw}\" overrides nothing; ignored.");
+				Logger.LogWarning($"[control] --{ENDPOINT_ARG} \"{raw}\" overrides nothing; ignored.");
 				return;
 			}
 
 			Logger.Log(
-				$"[control] Endpoint overridden by --{EndpointArg}: "
+				$"[control] Endpoint overridden by --{ENDPOINT_ARG}: "
 				+ $"host={_overrideHost ?? "(config)"}, port={_overridePort?.ToString() ?? "(config)"}."
 			);
 		}
+
+		#endregion
+
+		#region Reload guard
+
+		/// <summary>
+		/// Config key postponing a domain reload while the control server is answering a request
+		/// (editor only).
+		/// </summary>
+		public const string KEEP_ALIVE_DURING_RELOAD_KEY = PREFIX + "keep_alive_during_reload";
+
+		/// <summary>
+		/// Enabled by default: a reload that tears the domain down in the middle of a tool call drops
+		/// the response, which the MCP clients report as a cancelled request.
+		/// </summary>
+		public const bool DEFAULT_KEEP_ALIVE_DURING_RELOAD = true;
+
+		/// <summary>
+		/// Whether a domain reload is deferred (up to <c>ReloadGuard.MaxBlockSeconds</c>) while a
+		/// request is in flight. Turn it off to let Unity recompile immediately at all times.
+		/// </summary>
+		public static bool KeepAliveDuringReload {
+			get => Config.Load().Get(KEEP_ALIVE_DURING_RELOAD_KEY, DEFAULT_KEEP_ALIVE_DURING_RELOAD);
+			set => Set(KEEP_ALIVE_DURING_RELOAD_KEY, value);
+		}
+
+		#endregion
+
+		#region Reload guard: client idle window
+
+		/// <summary>
+		/// Config key: seconds of client inactivity after which a deferred domain reload is let through.
+		/// </summary>
+		public const string RELOAD_IDLE_SECONDS_KEY = PREFIX + "reload_idle_seconds";
+
+		/// <summary>
+		/// Thirty seconds. An MCP client calls back a couple of seconds after each answer (the model reads the
+		/// result, then asks for the next thing); a reload that fires in that silence finds nobody listening
+		/// and the client cancels the whole turn. The window restarts at every request, so a whole agent turn
+		/// is protected, and the hold is capped (see <c>ReloadGuard.MaxHoldSeconds</c>) so the project still
+		/// compiles. 0 disables the window (reloads are released as soon as no request is in flight).
+		/// </summary>
+		public const int DefaultReloadIdleSeconds = 30;
+
+		/// <summary>Clamped to 0-300 s; 0 means "no idle window".</summary>
+		public static int ReloadIdleSeconds {
+			get => ClampIdleSeconds(Config.Load().Get(RELOAD_IDLE_SECONDS_KEY, DefaultReloadIdleSeconds));
+			set => Set(RELOAD_IDLE_SECONDS_KEY, ClampIdleSeconds(value));
+		}
+
+		private static int ClampIdleSeconds(int value)
+			=> Math.Min(300, Math.Max(0, value));
 
 		#endregion
 

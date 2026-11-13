@@ -30,7 +30,7 @@ namespace Nox.Control.Runtime.Mcp {
 		/// The configured <c>listen_host</c> is used as-is when it designates a real host
 		/// (<c>localhost</c>, an IP, a machine name), so the endpoint written in the client files can
 		/// point to this machine from another machine. With a wildcard bind
-		/// (<c>*</c>, <c>0.0.0.0</c>…) no host can be deduced from the configuration, so the machine
+		/// (<c>*</c>, <c>0.0.0.0</c>...) no host can be deduced from the configuration, so the machine
 		/// name is used, then its first LAN IPv4, then <c>localhost</c>.
 		/// </para>
 		/// </summary>
@@ -40,7 +40,7 @@ namespace Nox.Control.Runtime.Mcp {
 				if (!IsWildcard(configured))
 					return configured;
 
-				return MachineHost ?? LocalAddress ?? ControlConfigs.DefaultListenHost;
+				return MachineHost ?? LocalAddress ?? ControlConfigs.DEFAULT_LISTEN_HOST;
 			}
 		}
 

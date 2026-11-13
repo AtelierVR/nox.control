@@ -107,9 +107,9 @@ namespace Nox.Control.Runtime {
 				McpDispatcher.GetOrCreateToken();
 
 				Server = new ControlServer(
-					address, 
-					port, 
-					listenHost: listenHost, 
+					address,
+					port,
+					listenHost: listenHost,
 					enableMcp: mcpEnabled
 				);
 
@@ -132,9 +132,9 @@ namespace Nox.Control.Runtime {
 
 					LogSafely(LogType.Log, $"Retrying with alternative port {freePort}...");
 					Server = new ControlServer(
-						address, 
-						freePort, 
-						listenHost: listenHost, 
+						address,
+						freePort,
+						listenHost: listenHost,
 						enableMcp: mcpEnabled
 					);
 					Server.OnClientConnected.AddListener(OnClientConnected);
@@ -284,19 +284,24 @@ namespace Nox.Control.Runtime {
 		#region IControlAPI
 
 		public IOperator[] GetRegistered()
-			=> _manager.Operators
-				.ConvertAll(o => o.Item2)
-				.ToArray();
+			=> _manager == null
+				? Array.Empty<IOperator>()
+				: _manager.Operators
+					.ConvertAll(o => o.Item2)
+					.ToArray();
 
 		public uint Register(IOperator op)
-			=> _manager.Register(op);
+			=> _manager?.Register(op) ?? 0u;
 
 		public void Unregister(uint id)
-			=> _manager.Unregister(id);
+			=> _manager?.Unregister(id);
 
 		#endregion
 
 		public async UniTask<OperatorOutput> ExecuteAsync(string name, JToken args) {
+			if (_manager == null)
+				return OperatorOutput.Error("Control is not running");
+
 			var op = _manager.Operators
 				.Select(o => o.Item2)
 				.FirstOrDefault(o => o.Name == name);
@@ -328,7 +333,7 @@ namespace Nox.Control.Runtime {
 			var freePort = GetFreePort();
 			Logger.LogWarning(
 				$"Configured port {preferredPort} is busy, using free port {freePort} instead. "
-				+ $"Set \"{ControlConfigs.PortKey}\" to pin the endpoint."
+				+ $"Set \"{ControlConfigs.PORT_KEY}\" to pin the endpoint."
 			);
 			return freePort;
 		}

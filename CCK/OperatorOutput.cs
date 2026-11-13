@@ -57,8 +57,8 @@ namespace Nox.CCK.Control {
 			=> Build(new JValue(message ?? "Unknown error"), true);
 
 		/// <summary>
-		/// Image (screenshot, render…). The MCP client displays it directly; the structured
-		/// value describes the source (camera, dimensions, path…) without embedding base64.
+		/// Image (screenshot, render...). The MCP client displays it directly; the structured
+		/// value describes the source (camera, dimensions, path...) without embedding base64.
 		/// </summary>
 		public static OperatorOutput Image(byte[] data, string mimeType = "image/png", object metadata = null)
 			=> Binary(OutputContent.FromImage(data, mimeType), metadata);
@@ -71,7 +71,7 @@ namespace Nox.CCK.Control {
 		public static OperatorOutput File(string uri, byte[] data, string mimeType = null, object metadata = null)
 			=> Binary(OutputContent.FromResource(uri, data, mimeType), metadata);
 
-		/// <summary>Embedded text file (JSON, log…).</summary>
+		/// <summary>Embedded text file (JSON, log...).</summary>
 		public static OperatorOutput File(string uri, string text, string mimeType = "text/plain", object metadata = null)
 			=> Binary(OutputContent.FromResource(uri, text, mimeType), metadata);
 
