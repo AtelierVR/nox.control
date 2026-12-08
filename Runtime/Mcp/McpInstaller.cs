@@ -21,15 +21,29 @@ namespace Nox.Control.Runtime.Mcp {
 		Unreadable
 	}
 
+	/// <summary>How a client reaches the server.</summary>
+	public enum McpTransport {
+		/// <summary>The client talks HTTP to the endpoint itself, with a bearer header in its file.</summary>
+		Http,
+
+		/// <summary>The client launches <c>mcp.js bridge</c>, which proxies its stdio to the endpoint.</summary>
+		Node,
+
+		/// <summary>The client launches <c>npx -y mcp-remote</c>, the same bridge taken from npm.</summary>
+		Npx
+	}
 	/// <summary>Outcome of an install/uninstall attempt on one client.</summary>
 	public sealed class McpInstallResult {
 		public string Client;
 		public string Path;
-		public bool   Changed;
-		public bool   Created;
+		public bool Changed;
+		public bool Created;
 		public string Backup;
 		public string Error;
 		public string Entry;
+
+		/// <summary>Script the stdio entry launches, null for an HTTP entry.</summary>
+		public string Tool;
 
 		public bool Ok
 			=> Error == null;
@@ -37,10 +51,16 @@ namespace Nox.Control.Runtime.Mcp {
 		public override string ToString() {
 			if (!Ok)
 				return $"{Client}: FAILED — {Error}";
-			if (!Changed)
-				return $"{Client}: already up to date — {Path}";
-			return $"{Client}: {(Created ? "created" : "updated")} {Path}"
-				+ (Backup == null ? string.Empty : $" (backup: {Backup})");
+
+			var text = !Changed
+					? $"{Client}: already up to date — {Path}"
+					: $"{Client}: {(Created ? "created" : "updated")} {Path}"
+							+ (Backup == null ? string.Empty : $" (backup: {Backup})");
+
+			if (Tool != null)
+				text += $"\ncommand line client: {Tool}";
+
+			return text;
 		}
 	}
 
@@ -59,11 +79,32 @@ namespace Nox.Control.Runtime.Mcp {
 		#region Public API
 
 		/// <summary>Installs (or refreshes) the server entry. Uses the live url/token when omitted.</summary>
-		public static McpInstallResult Install(McpClientTarget target, string url = null, string token = null) {
-			url   ??= McpEndpoint.Url;
+		public static McpInstallResult Install(
+			McpClientTarget target,
+			string url = null,
+			string token = null,
+			McpTransport? transport = null
+		) {
+			url ??= McpEndpoint.Url;
 			token ??= McpEndpoint.Token;
 
-			var entry = BuildEntry(target.Format, url, token);
+			var mode  = Resolve(target, transport);
+			string script = null;
+			JObject entry;
+
+			// The stdio entry launches the script of the package: without it there is nothing to write.
+			try {
+				if (mode == McpTransport.Node)
+					script = McpTools.Executable;
+
+				entry = BuildEntry(target.Format, url, token, mode);
+			} catch (Exception exception) {
+				return new McpInstallResult {
+					Client = target.Name,
+					Path   = target.ConfigPath,
+					Error  = exception.Message
+				};
+			}
 
 			var result = Write(target, root => {
 				var servers = Servers(root, target.RootKey, create: true);
@@ -72,7 +113,25 @@ namespace Nox.Control.Runtime.Mcp {
 			});
 
 			result.Entry = entry.ToString(Formatting.Indented);
+			result.Tool  = script;
+
 			return result;
+		}
+
+		/// <summary>
+		/// Transport actually used for a client: the one asked for, or the natural one of its format. A client
+		/// that only speaks stdio (Claude Desktop) never gets the HTTP entry.
+		/// </summary>
+		public static McpTransport Resolve(McpClientTarget target, McpTransport? transport = null) {
+			if (transport == null)
+				return target.Format == McpClientFormat.McpServersStdioBridge
+					? McpTransport.Npx
+					: McpTransport.Http;
+
+			if (transport == McpTransport.Http && target.Format == McpClientFormat.McpServersStdioBridge)
+				return McpTransport.Npx;
+
+			return transport.Value;
 		}
 
 		/// <summary>Removes the server entry, leaving the rest of the file untouched.</summary>
@@ -97,7 +156,7 @@ namespace Nox.Control.Runtime.Mcp {
 		/// write for the current endpoint/token: that is what lets the panel offer an <i>Update</i>
 		/// instead of a blind reinstall (typically after the port or the token changed).
 		/// </summary>
-		public static McpInstallState GetState(McpClientTarget target, out string detail, string url = null, string token = null) {
+		public static McpInstallState GetState(McpClientTarget target, out string detail, string url = null, string token = null, McpTransport? transport = null) {
 			detail = null;
 
 			try {
@@ -115,7 +174,7 @@ namespace Nox.Control.Runtime.Mcp {
 				if (Servers(root, target.RootKey, create: false)?[ServerName] is not JObject current)
 					return McpInstallState.NotInstalled;
 
-				if (Matches(target.Format, current, BuildEntry(target.Format, url ?? McpEndpoint.Url, token ?? McpEndpoint.Token), out detail))
+				if (Matches(target.Format, current, BuildEntry(target.Format, url ?? McpEndpoint.Url, token ?? McpEndpoint.Token, Resolve(target, transport)), out detail))
 					return McpInstallState.UpToDate;
 
 				return McpInstallState.Outdated;
@@ -126,14 +185,50 @@ namespace Nox.Control.Runtime.Mcp {
 		}
 
 		/// <summary>The entry as it will be written, for the "copy" buttons.</summary>
-		public static string Snippet(McpClientTarget target, string url = null, string token = null)
-			=> BuildEntry(target.Format, url ?? McpEndpoint.Url, token ?? McpEndpoint.Token)
+		public static string Snippet(McpClientTarget target, string url = null, string token = null, McpTransport? transport = null)
+			=> BuildEntry(target.Format, url ?? McpEndpoint.Url, token ?? McpEndpoint.Token, Resolve(target, transport))
 				.ToString(Formatting.Indented);
 
 		/// <summary>Path of the file, with <c>~</c> for the user folder (readable in the UI).</summary>
 		public static string DisplayPath(McpClientTarget target)
 			=> Shorten(target.ConfigPath);
 
+		/// <summary>The bridge that runs the script shipped with this package: same command, same arguments.</summary>
+		private static bool MatchesArguments(JObject current, JObject expected, out string detail) {
+			detail = null;
+
+			var args   = current["args"] as JArray ?? new JArray();
+			var wanted = expected["args"] as JArray ?? new JArray();
+
+			if (args.Count == wanted.Count) {
+				var same = true;
+
+				for (var i = 0; i < wanted.Count && same; i++)
+					same = args[i].ToString() == wanted[i].ToString();
+
+				if (same)
+					return true;
+			}
+
+			detail = "the bridge arguments are out of date";
+			return false;
+		}
+
+		/// <summary>stdio entry: the client launches a bridge instead of dialing the endpoint.</summary>
+		private static JObject BuildStdio(McpTransport transport, string url, string token)
+			=> transport == McpTransport.Node
+				? new JObject {
+					["type"]    = "stdio",
+					["command"] = "node",
+					["args"]    = new JArray { McpTools.Executable, "bridge" }
+				}
+				: new JObject {
+					["type"]    = "stdio",
+					["command"] = "npx",
+					["args"] = new JArray {
+						"-y", "mcp-remote", url, "--header", "Authorization: Bearer " + token
+					}
+				};
 		#endregion
 
 		#region Entry formats
@@ -141,9 +236,9 @@ namespace Nox.Control.Runtime.Mcp {
 		/// <summary>JSON key holding the endpoint URL, per client format.</summary>
 		private static string UrlKey(McpClientFormat format)
 			=> format switch {
-				McpClientFormat.McpServersHttpUrl   => "httpUrl",
+				McpClientFormat.McpServersHttpUrl => "httpUrl",
 				McpClientFormat.McpServersServerUrl => "serverUrl",
-				_                                   => "url"
+				_ => "url"
 			};
 
 		/// <summary>
@@ -153,8 +248,19 @@ namespace Nox.Control.Runtime.Mcp {
 		private static bool Matches(McpClientFormat format, JObject current, JObject expected, out string detail) {
 			detail = null;
 
-			if (format == McpClientFormat.McpServersStdioBridge) {
-				var args   = current["args"] as JArray ?? new JArray();
+			if (expected["command"] != null) {
+				var command       = current["command"]?.ToString();
+				var wantedCommand = expected["command"]!.ToString();
+
+				if (command != wantedCommand) {
+					detail = $"command: {command ?? "(missing)"} -> {wantedCommand}";
+					return false;
+				}
+
+				// Our bridge: every argument is ours, the path of the script included.
+				if (wantedCommand == "node")
+					return MatchesArguments(current, expected, out detail);
+				var args = current["args"] as JArray ?? new JArray();
 				var wanted = expected["args"] as JArray ?? new JArray();
 
 				if (wanted.Any(argument => !args.Any(value => value.ToString() == argument.ToString()))) {
@@ -165,9 +271,9 @@ namespace Nox.Control.Runtime.Mcp {
 				return true;
 			}
 
-			var key        = UrlKey(format);
+			var key = UrlKey(format);
 			var currentUrl = current[key]?.ToString();
-			var wantedUrl  = expected[key]?.ToString();
+			var wantedUrl = expected[key]?.ToString();
 
 			if (currentUrl != wantedUrl) {
 				detail = $"endpoint: {currentUrl ?? "(missing)"} → {wantedUrl}";
@@ -175,7 +281,7 @@ namespace Nox.Control.Runtime.Mcp {
 			}
 
 			var currentToken = current["headers"]?["Authorization"]?.ToString();
-			var wantedToken  = expected["headers"]?["Authorization"]?.ToString();
+			var wantedToken = expected["headers"]?["Authorization"]?.ToString();
 
 			if (currentToken != wantedToken) {
 				detail = "the stored access token is out of date";
@@ -185,18 +291,21 @@ namespace Nox.Control.Runtime.Mcp {
 			return true;
 		}
 
-		private static JObject BuildEntry(McpClientFormat format, string url, string token) {
+		private static JObject BuildEntry(McpClientFormat format, string url, string token, McpTransport transport) {
+			if (transport != McpTransport.Http)
+				return BuildStdio(transport, url, token);
+
 			var headers = new JObject { ["Authorization"] = "Bearer " + token };
 
 			return format switch {
 				McpClientFormat.ServersHttp => new JObject {
-					["type"]    = "http",
-					["url"]     = url,
+					["type"] = "http",
+					["url"] = url,
 					["headers"] = headers
 				},
 				McpClientFormat.McpServersHttp => new JObject {
-					["type"]    = "http",
-					["url"]     = url,
+					["type"] = "http",
+					["url"] = url,
 					["headers"] = headers
 				},
 				McpClientFormat.McpServersHttpUrl => new JObject {
@@ -204,16 +313,16 @@ namespace Nox.Control.Runtime.Mcp {
 					["headers"] = headers
 				},
 				McpClientFormat.McpServersUrl => new JObject {
-					["url"]     = url,
+					["url"] = url,
 					["headers"] = headers
 				},
 				McpClientFormat.McpServersServerUrl => new JObject {
 					["serverUrl"] = url,
-					["headers"]   = headers
+					["headers"] = headers
 				},
 				McpClientFormat.McpServersStreamableHttp => new JObject {
-					["type"]    = "streamableHttp",
-					["url"]     = url,
+					["type"] = "streamableHttp",
+					["url"] = url,
 					["headers"] = headers
 				},
 				// Claude Desktop only speaks stdio: bridge to the HTTP endpoint with mcp-remote.
@@ -223,7 +332,11 @@ namespace Nox.Control.Runtime.Mcp {
 						"-y", "mcp-remote", url, "--header", "Authorization: Bearer " + token
 					}
 				},
-				_ => throw new ArgumentOutOfRangeException(nameof(format), format, "Unsupported MCP client format.")
+				_ => throw new ArgumentOutOfRangeException(
+					nameof(format),
+					format,
+					"Unsupported MCP client format."
+				)
 			};
 		}
 

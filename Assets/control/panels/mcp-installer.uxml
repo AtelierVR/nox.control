@@ -14,6 +14,10 @@
             </ui:VisualElement>
 
                 <ui:VisualElement class="flex-row align-center mb-4">
+                    <ui:Label text="Transport" style="min-width: 76px; flex-shrink: 0; opacity: 0.75;" />
+                    <ui:DropdownField name="transport" class="large flex-grow flex-shrink flex-basis-0 min-w-64" tooltip="How the clients reach the server: HTTP talks to the endpoint directly, the two others launch a stdio bridge (our mcp.js through node, or npx mcp-remote). Claude Desktop only speaks stdio." />
+                </ui:VisualElement>
+                <ui:VisualElement class="flex-row align-center mb-4">
                     <ui:Label text="Token" style="min-width: 76px; flex-shrink: 0; opacity: 0.75;" />
                     <ui:TextField name="token" class="large flex-grow flex-shrink flex-basis-0 min-w-64" is-read-only="true" />
                     <ui:Button name="toggle-token" text="Show" class="large w-64 me-8" style="flex-shrink: 0;" tooltip="Reveal or hide the access token." />

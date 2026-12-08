@@ -85,12 +85,15 @@ namespace Nox.Control.Editor {
 		private IntegerField  _portField;
 		private TextField     _hostField;
 		private Toggle        _mcpToggle;
+		private DropdownField _transportField;
 		private Label         _configState;
 
 		private readonly List<ClientRow> _rows = new();
 
 		private double _lastRefresh = double.MinValue;
 		private bool   _revealToken;
+		private McpTransport _transport = McpTransport.Http;
+
 		private string _url;
 		private string _token;
 
@@ -156,6 +159,7 @@ namespace Nox.Control.Editor {
 			_portField      = _content.Q<IntegerField>("config-port");
 			_hostField      = _content.Q<TextField>("config-host");
 			_mcpToggle      = _content.Q<Toggle>("config-mcp");
+			_transportField = _content.Q<DropdownField>("transport");
 			_configState    = _content.Q<Label>("config-state");
 
 			HookActions();
@@ -169,6 +173,8 @@ namespace Nox.Control.Editor {
 		private void HookActions() {
 			Hook("copy-endpoint", () => Copy(_url, "Endpoint URL copied."));
 			Hook("copy-token", () => Copy(_token, "Access token copied."));
+
+			HookTransport();
 
 			Hook("save-config", SaveConfig);
 
@@ -186,6 +192,35 @@ namespace Nox.Control.Editor {
 					_revealToken = !_revealToken;
 					UpdateTokenDisplay();
 				};
+		}
+
+		/// <summary>
+		/// The transport selector: the entries written, compared and copied all follow it, so the panel shows what
+		/// a client would get before anything is installed.
+		/// </summary>
+		private void HookTransport() {
+			if (_transportField == null) {
+				Logger.LogError("Dropdown 'transport' is missing from panels/mcp-installer.uxml.", tag: nameof(McpInstallerPanel));
+				return;
+			}
+
+			_transportField.choices = new List<string> {
+				"HTTP (the client dials the endpoint)",
+				"node mcp.js (stdio bridge)",
+				"npx mcp-remote (stdio bridge)"
+			};
+
+			_transportField.SetValueWithoutNotify(_transportField.choices[(int)_transport]);
+
+			_transportField.RegisterValueChangedCallback(change => {
+				_transport = change.newValue switch {
+					"node mcp.js (stdio bridge)"   => McpTransport.Node,
+					"npx mcp-remote (stdio bridge)" => McpTransport.Npx,
+					_                               => McpTransport.Http
+				};
+
+				RefreshClients();
+			});
 		}
 
 		/// <summary>Wires a button of the panel; a missing name is logged instead of throwing.</summary>
@@ -234,7 +269,7 @@ namespace Nox.Control.Editor {
 				var copy   = root.Q<Button>("copy");
 				var reveal = root.Q<Button>("reveal");
 				if (copy != null)
-					copy.clicked += () => Copy(McpInstaller.Snippet(target), $"{target.Name}: entry copied.");
+					copy.clicked += () => Copy(McpInstaller.Snippet(target, transport: _transport), $"{target.Name}: entry copied.");
 				if (reveal != null)
 					reveal.clicked += () => Reveal(target);
 
@@ -342,7 +377,7 @@ namespace Nox.Control.Editor {
 
 		private void RefreshClients() {
 			foreach (var row in _rows) {
-				var state    = McpInstaller.GetState(row.Target, out var detail);
+				var state    = McpInstaller.GetState(row.Target, out var detail, transport: _transport);
 				var detected = row.Target.Detected;
 
 				// A client that is not installed on this machine is kept visible but dimmed.
@@ -395,7 +430,7 @@ namespace Nox.Control.Editor {
 		#region Actions
 
 		private void Install(ClientRow row) {
-			var result = McpInstaller.Install(row.Target);
+			var result = McpInstaller.Install(row.Target, transport: _transport);
 			Log(result.ToString(), result.Ok);
 		}
 
@@ -407,7 +442,7 @@ namespace Nox.Control.Editor {
 		private void InstallForDetected() {
 			foreach (var row in _rows.Where(row => row.Target.Detected)) {
 				// Skip the clients whose file already matches: only install or update what is needed.
-				if (McpInstaller.GetState(row.Target, out _) == McpInstallState.UpToDate)
+				if (McpInstaller.GetState(row.Target, out _, transport: _transport) == McpInstallState.UpToDate)
 					continue;
 
 				Install(row);
