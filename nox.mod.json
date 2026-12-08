@@ -8,6 +8,11 @@
   "version": "1.0.0",
   "description": "Advanced control system to make external integrations easier.",
   "license": "GPL-3.0",
+  "platforms": {
+    "exclude": [
+      "webgl"
+    ]
+  },
   "icon": null,
   "contact": {
     "email": "hactazia@gmail.com",
