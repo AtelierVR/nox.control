@@ -10,8 +10,7 @@
         "Nox.CCK.Settings",
         "Nox.Settings",
         "Nox.UI",
-        "Newtonsoft.Json"
-    ],
+        "Newtonsoft.Json"],
     "includePlatforms": [],
     "excludePlatforms": [
         "WebGL"

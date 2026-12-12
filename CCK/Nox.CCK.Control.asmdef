@@ -5,8 +5,7 @@
     "Nox.CCK",
     "UniTask",
     "Nox.Control",
-    "Newtonsoft.Json"
-  ],
+    "Newtonsoft.Json"],
   "includePlatforms": [],
   "excludePlatforms": [],
   "allowUnsafeCode": false,

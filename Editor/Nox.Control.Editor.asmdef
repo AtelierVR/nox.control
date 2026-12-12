@@ -8,8 +8,7 @@
     "Nox.Control.Runtime",
     "Nox.Control",
     "Nox.CCK.Control",
-    "Newtonsoft.Json"
-  ],
+    "Newtonsoft.Json"],
   "includePlatforms": [
     "Editor"
   ],

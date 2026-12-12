@@ -2,8 +2,7 @@
   "name": "Nox.Control",
   "rootNamespace": "",
   "references": [
-    "UniTask"
-  ],
+    "UniTask"],
   "includePlatforms": [],
   "excludePlatforms": [],
   "allowUnsafeCode": false,
