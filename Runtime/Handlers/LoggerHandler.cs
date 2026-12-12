@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
 using Cysharp.Threading.Tasks;
@@ -77,7 +78,7 @@ namespace Nox.Control.Runtime.Handlers  {
 		/// (<c>ToString().ToSnakeCase()</c>) allocated a string plus a StringBuilder and
 		/// went through the culture-aware casing path for an enum that has 6 values.
 		/// </summary>
-		private static string TypeName(LogType type) 
+		private static string TypeName(LogType type)
 			=> type switch {
 				LogType.Debug		=> "debug",
 				LogType.Log			=> "log",
@@ -90,7 +91,7 @@ namespace Nox.Control.Runtime.Handlers  {
 				#endif
 				_					=> "log"
 			};
-		
+
 
 		/// <summary>
 		/// Broadcasts a log line to the clients allowed to read the logs.
