@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.Loader;
 using System.Text;
 using UnityEditor;
 using UnityEngine;
@@ -137,7 +138,7 @@ namespace Nox.Control.Editor.Scripting {
 				CodeSnippetHost.Begin(stream);
 
 				try {
-					var assembly = Assembly.Load(image);
+					var assembly = AssemblyLoadContext.Default.LoadFromStream(new MemoryStream(image));
 					var type     = assembly.GetType($"{GeneratedNamespace}.{GeneratedType}", throwOnError: true);
 					var entry    = type.GetMethod(EntryPoint, BindingFlags.Public | BindingFlags.Static);
 
