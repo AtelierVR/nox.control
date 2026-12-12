@@ -11,6 +11,7 @@ using Newtonsoft.Json.Linq;
 using Nox.Control.Runtime.Handlers;
 using Nox.Control.Runtime.Permissions;
 using Nox.Control.Runtime.Registers;
+using UnityEngine.Events;
 using Logger = Nox.CCK.Utils.Logger;
 
 namespace Nox.Control.Runtime.Server.Modules {
@@ -50,7 +51,7 @@ namespace Nox.Control.Runtime.Server.Modules {
 			public RegisteredEntry Entry;
 			public bool            Identified;
 
-			public Action<string> OnEntryUpdated;
+			public UnityAction<string> OnEntryUpdated;
 
 			public Connection(IWebSocketContext context)
 				=> Context = context;
@@ -111,7 +112,7 @@ namespace Nox.Control.Runtime.Server.Modules {
 				return;
 
 			if (connection.OnEntryUpdated != null)
-				RegistredManager.OnEntryUpdated -= connection.OnEntryUpdated;
+				RegistredManager.OnEntryUpdated.RemoveListener(connection.OnEntryUpdated);
 
 			if (Server.IsDisposing || connection.Client == null)
 				return;
@@ -289,7 +290,7 @@ namespace Nox.Control.Runtime.Server.Modules {
 
 		private static void SubscribeToEntryUpdates(Connection connection) {
 			connection.OnEntryUpdated = id => OnEntryUpdated(connection, id);
-			RegistredManager.OnEntryUpdated += connection.OnEntryUpdated;
+			RegistredManager.OnEntryUpdated.AddListener(connection.OnEntryUpdated);
 		}
 
 		private static Nox.CCK.Convertors.TranslatedString ParseTranslatedString(JToken token, string fallback) {

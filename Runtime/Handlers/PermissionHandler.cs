@@ -10,6 +10,7 @@ using Nox.CCK.Utils;
 using Nox.Control;
 using Nox.Control.Runtime.Permissions;
 using Nox.Control.Runtime.Registers;
+using UnityEngine.Events;
 
 namespace Nox.Control.Runtime.Handlers {
 	/// <summary>
@@ -22,13 +23,13 @@ namespace Nox.Control.Runtime.Handlers {
 		/// Fired when a permission entry is updated (granted, denied, revoked).
 		/// The string parameter is the client ID that was updated.
 		/// </summary>
-		public static event Action<string> OnEntryUpdated;
+		public static readonly UnityEvent<string> OnEntryUpdated = new();
 
 		/// <summary>
 		/// Notify listeners that an entry was updated.
 		/// </summary>
 		public static void NotifyEntryUpdated(string clientId)
-			=> OnEntryUpdated?.Invoke(clientId);
+			=> OnEntryUpdated.Invoke(clientId);
 
 		/// <summary>
 		/// Persist a single RegisteredEntry to a file.
