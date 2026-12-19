@@ -43,6 +43,7 @@
  * Nested keys with dots (`filter.name=x`) build nested objects.
  */
 
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const readline = require('node:readline');
 
@@ -73,7 +74,7 @@ function loadConfig(file) {
     return clients.find(file || process.env.NOX_MCP_CONFIG);
 }
 
-function resolveEndpoint(args) {
+function tryResolveEndpoint(args) {
     const client = loadConfig(args.config);
     const live = readServerToken();
 
@@ -87,17 +88,8 @@ function resolveEndpoint(args) {
         || (live && live.token)
         || (client && client.token);
 
-    if (!url)
-        die(
-            'no MCP endpoint found. Set NOX_MCP_URL, or install the server from the Unity panel '
-            + `(nothing declares /mcp in ${nox.file()} either)`,
-        );
-
-    if (!token)
-        die(
-            'no MCP token found. Set NOX_MCP_TOKEN, or start the control server once '
-            + `(it writes settings.control._token in ${nox.file()})`,
-        );
+    if (!url || !token)
+        return null;
 
     return {
         url,
@@ -113,17 +105,47 @@ function resolveEndpoint(args) {
     };
 }
 
+function resolveEndpoint(args) {
+    const endpoint = tryResolveEndpoint(args);
+    if (endpoint)
+        return endpoint;
+
+    const client = loadConfig(args.config);
+    const live = readServerToken();
+    const url = args.url
+        || process.env.NOX_MCP_URL
+        || (client && client.url)
+        || (live && live.url);
+
+    if (!url)
+        die(
+            'no MCP endpoint found. Set NOX_MCP_URL, or install the server from the Unity panel '
+            + `(nothing declares /mcp in ${nox.file()} either)`,
+        );
+
+    die(
+        'no MCP token found. Set NOX_MCP_TOKEN, or start the control server once '
+        + `(it writes settings.control._token in ${nox.file()})`,
+    );
+}
+
 // --- transport -------------------------------------------------------------
 
 class RpcClient {
     constructor(endpoint, opts = {}) {
-        this.url = endpoint.url;
-        this.token = endpoint.token;
+        this.url = endpoint ? endpoint.url : null;
+        this.token = endpoint ? endpoint.token : null;
         this.sessionId = null;
         this.verbose = opts.verbose !== false;
     }
 
-    headers() {
+    setEndpoint(endpoint) {
+        this.url = endpoint.url;
+        this.token = endpoint.token;
+        this.sessionId = null;
+    }
+
+    headers(extra) {
         const h = {
             'Content-Type': 'application/json',
             Accept: 'application/json, text/event-stream',
@@ -131,6 +153,8 @@ class RpcClient {
         };
         if (this.sessionId)
             h['Mcp-Session-Id'] = this.sessionId;
+        if (extra)
+            Object.assign(h, extra);
         return h;
     }
 
@@ -141,20 +165,46 @@ class RpcClient {
      */
     refreshToken() {
         const live = readServerToken();
-        if (!live || live.token === this.token)
+        if (!live || !live.token || live.token === this.token)
             return false;
         this.token = live.token;
         this.sessionId = null;
         return true;
     }
 
+    /**
+     * Re-read the whole endpoint (token and port) the server publishes: a reload or a
+     * port conflict can move either, and a client that keeps dialing the old address
+     * would wait for a server that is already back. Returns true when something changed.
+     */
+    refreshEndpoint() {
+        const live = readServerToken();
+        if (!live)
+            return false;
+
+        let changed = false;
+        if (live.url && live.url !== this.url) {
+            this.url = live.url;
+            changed = true;
+        }
+        if (live.token && live.token !== this.token) {
+            this.token = live.token;
+            changed = true;
+        }
+        if (changed)
+            this.sessionId = null;
+        return changed;
+    }
+
     /** One HTTP round-trip. Throws typed errors the retry loop understands. */
-    async post(payload, { } = {}) {
+    async post(payload, { requestId } = {}) {
         let response;
         try {
             response = await fetch(this.url, {
                 method: 'POST',
-                headers: this.headers(),
+                headers: this.headers(requestId ? { 
+                    'X-Nox-Request-Id': requestId 
+                } : undefined),
                 body: JSON.stringify(payload),
                 signal: AbortSignal.timeout(120_000),
             });
@@ -340,40 +390,123 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
  * working after a reload changed the port or the token.
  */
 function runBridge(args) {
-  const endpoint = resolveEndpoint(args);
-  const client = new RpcClient(endpoint, { verbose: false });
+  const fixed = !!(args.url || process.env.NOX_MCP_URL);
+  const client = new RpcClient(null, { verbose: false });
 
-  const send = (payload) => process.stdout.write(`${JSON.stringify(payload)}\n`);
+  const waitMs = Math.max(1, Number(process.env.NOX_BRIDGE_WAIT) || 300) * 1000;
+  const readyMs = Math.max(0, Number(process.env.NOX_BRIDGE_READY_WAIT) || 30) * 1000;
 
+  const cancelled = new Set();
   let pending = 0;
   let ended = false;
 
+  const send = (payload) => {
+    try {
+      process.stdout.write(`${JSON.stringify(payload)}\n`);
+    } catch {
+      // The client closed the pipe: nothing left to deliver.
+    }
+  };
+
   const done = () => {
     if (ended && pending === 0) process.exit(0);
+  };
+
+  const connect = () => {
+    if (!fixed && client.url)
+      client.refreshEndpoint();
+
+    if (!client.url || !client.token) {
+      const endpoint = tryResolveEndpoint(args);
+      if (!endpoint)
+        return false;
+      client.setEndpoint(endpoint);
+    }
+
+    return true;
+  };
+
+  const NOT_READY = /Operator '.*' not found|Control is not running/i;
+
+  const notReady = (answer) => {
+    const result = answer && answer.result;
+    if (!result || !result.isError)
+      return false;
+    const blocks = Array.isArray(result.content)
+      ? result.content
+      : [];
+    return blocks.some((block) => block && block.type === 'text' && NOT_READY.test(block.text || ''));
+  };
+
+  const deliver = async (request) => {
+    const requestId = crypto.randomUUID();
+    const started = Date.now();
+    let attempt = 0;
+
+    for (;;) {
+      if (cancelled.has(request.id))
+        return null;
+
+      try {
+        if (!connect())
+          throw Object.assign(new Error('no MCP endpoint found yet'), { retryable: true });
+
+        const answer = await client.post(request, { requestId });
+        if (notReady(answer) && Date.now() - started < readyMs) {
+          await sleep(250);
+          continue;
+        }
+        return answer;
+      } catch (error) {
+        if (error.unauthorized)
+          client.refreshToken();
+
+        if (!error.retryable && !error.unauthorized)
+          throw error;
+
+        if (Date.now() - started >= waitMs)
+          throw error;
+
+        attempt += 1;
+        if (attempt === 1)
+          process.stderr.write(`waiting for the control server (${request.method || 'request'}): ${error.message}\n`);
+        else if (attempt % 40 === 0)
+          process.stderr.write(`  still waiting... ${Math.round((waitMs - (Date.now() - started)) / 1000)}s left\n`);
+
+        await sleep(attempt < 4 ? 200 : Math.min(2000, 250 * attempt));
+      }
+    }
   };
 
   const handle = async (request) => {
     pending += 1;
 
     try {
-      const answer = await client.post(request);
+      const answer = await deliver(request);
       if (answer) send(answer);
     } catch (error) {
       // A notification has no id: there is nobody to answer to.
       if (request.id !== undefined && request.id !== null)
-        send({ 
-            jsonrpc: '2.0', 
-            id: request.id, 
-            error: { 
-                code: -32603, 
-                message: error.message 
-            } 
+        send({
+            jsonrpc: '2.0',
+            id: request.id,
+            error: {
+                code: -32603,
+                message: error.message
+            }
         });
     } finally {
       pending -= 1;
       done();
     }
   };
+
+  process.on('uncaughtException', (error) => {
+    process.stderr.write(`bridge error: ${error && error.stack || error}\n`);
+  });
+  process.on('unhandledRejection', (error) => {
+    process.stderr.write(`bridge rejection: ${error && error.stack || error}\n`);
+  });
 
   const lines = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
 
@@ -386,6 +519,17 @@ function runBridge(args) {
       request = JSON.parse(text.replace(/^\uFEFF/, ''));
     } catch {
       send({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'parse error' } });
+      return;
+    }
+
+    if (request && request.method === 'notifications/cancelled') {
+      const target = request.params && request.params.requestId;
+      if (target !== undefined && target !== null) {
+        cancelled.add(target);
+        if (cancelled.size > 128)
+          cancelled.delete(cancelled.values().next().value);
+      }
+      void handle(request);
       return;
     }
 

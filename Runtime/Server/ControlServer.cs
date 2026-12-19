@@ -92,6 +92,7 @@ namespace Nox.Control.Runtime.Server {
 			if (_isRunning) return;
 
 			try {
+				RequestJournal.Configure(UnityEngine.Application.temporaryCachePath);
 				_server.Start();
 				_isRunning = true;
 				Logger.Log($"Started on {_address}:{_port}", tag: nameof(ControlServer));
@@ -252,9 +253,13 @@ namespace Nox.Control.Runtime.Server {
 		}
 
 		/// <summary>Writes a JSON response (CORS wide open, as the previous HTTP API did).</summary>
-		internal static async Task SendJsonAsync(IHttpContext context, int statusCode, JToken data) {
+		internal static async Task SendJsonAsync(IHttpContext context, int statusCode, JToken data)
+			=> await SendJsonAsync(context, statusCode, data.ToString(Formatting.None));
+
+		/// <summary>Writes a JSON response already serialized (journal replays return the stored text).</summary>
+		internal static async Task SendJsonAsync(IHttpContext context, int statusCode, string json) {
 			context.Response.StatusCode = statusCode;
-			await context.SendStringAsync(data.ToString(Formatting.None), "application/json", Encoding.UTF8);
+			await context.SendStringAsync(json, "application/json", Encoding.UTF8);
 		}
 
 		/// <summary>True when the request carries the expected API token (Bearer).</summary>
